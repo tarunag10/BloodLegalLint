@@ -1,0 +1,46 @@
+namespace legallint
+
+@derive(std.Json)
+pub struct Finding {
+    code: str,
+    severity: str,
+    paragraph: u64,
+    message: str,
+}
+
+@derive(std.Json)
+pub struct DocumentReport {
+    path: str,
+    paragraphs: u64,
+    findings: Vec<Finding>,
+}
+
+@derive(std.Json)
+pub struct Report {
+    schema_version: str,
+    engine: str,
+    documents: Vec<DocumentReport>,
+    finding_count: u64,
+    errors: Vec<str>,
+}
+
+pub fn finding(mut out: Vec<Finding>, code: str, severity: str, line: u64, message: str) {
+    out.push(Finding { code: code.clone(), severity: severity.clone(), paragraph: line, message: message.clone() })
+}
+
+pub struct Clause {
+    id: str,
+    body: str,
+    line: u64,
+}
+
+pub struct Definition {
+    term: str,
+    line: u64,
+}
+
+pub struct Field {
+    label: str,
+    value: str,
+    line: u64,
+}

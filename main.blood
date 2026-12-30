@@ -1,0 +1,117 @@
+namespace legallint
+
+pub struct Options {
+    path: str,
+    baseline: str,
+    protected: Vec<str>,
+    json: bool,
+}
+
+@derive(Copy)
+pub enum ArgumentError { Invalid }
+
+pub const HELP: str = "BloodLegalLint 0.1.0\nUsage: legallint <file-or-directory> [--report|--json] [--compare previous.docx] [--protect clause-id]\nFormats: DOCX, TXT, Markdown. Exit: 0 clean, 1 findings, 2 input/processing error.\n"
+
+pub fn parse_args(args: Vec<str>) -> Options fails { ArgumentError } {
+    let opts = Options { path: "", baseline: "", protected: [], json: false }
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i]
+        if a == "--report" || a == "--json" { opts.json = true }
+        else if a == "--compare" || a == "--protect" {
+            i += 1
+            if i >= args.len() || args[i].starts_with("-") { fail ArgumentError.Invalid }
+            if a == "--compare" {
+                if !opts.baseline.is_empty() { fail ArgumentError.Invalid }
+                opts.baseline = args[i].clone()
+            } else { opts.protected.push(args[i].clone()) }
+        } else {
+            if a.starts_with("-") || !opts.path.is_empty() { fail ArgumentError.Invalid }
+            opts.path = a.clone()
+        }
+        i += 1
+    }
+    if opts.path.is_empty() || (!opts.protected.is_empty() && opts.baseline.is_empty()) { fail ArgumentError.Invalid }
+    opts
+}
+
+priv fn collect(path: str, depth: u64, mut files: Vec<str>, mut errors: Vec<str>) needs { std.sys.Fs } {
+    if depth > 32 || files.len() >= 1000 { errors.push("Traversal limit reached at $path"); return }
+    let st = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => { errors.push("Cannot inspect $path"); return } }
+    if st.kind is .File {
+        if supported(path) { files.push(path.clone()) }
+        else if depth == 0 { errors.push("Unsupported file: $path") }
+    } else if st.kind is .Dir {
+        let entries = std.sys.Fs.list(path) catch { std.sys.IoError { .. } => { errors.push("Cannot list $path"); return } }
+        for ent in entries {
+            if ent.name.starts_with(".") || ent.name.starts_with("~$") || ent.kind is .Symlink { continue }
+            if ent.kind is .Dir || (ent.kind is .File && supported(ent.name)) {
+                collect(std.path.join(path, ent.name), depth + 1, mut files, mut errors)
+            }
+        }
+    } else if depth == 0 { errors.push("Not a regular file or directory: $path") }
+}
+
+pub fn analyse(opts: Options) -> Report needs { std.sys.Fs } {
+    let report = Report { schema_version: "1", engine: "blood", documents: [], finding_count: 0, errors: [] }
+    let files: Vec<str> = []
+    collect(opts.path, 0, mut files, mut report.errors)
+    files.sort()
+    if files.is_empty() && report.errors.is_empty() { report.errors.push("No supported documents found") }
+    let previous = ""
+    if !opts.baseline.is_empty() {
+        if files.len() != 1 { report.errors.push("Comparison requires one current document"); return report }
+        let loaded: Option<Extracted> = try load_document(opts.baseline)
+        let .Some(base) = loaded else { report.errors.push("Cannot read baseline: ${opts.baseline}"); return report }
+        if base.auto_numbered { report.errors.push("Baseline uses Word numbering; comparison requires explicit clause labels"); return report }
+        previous = base.text.clone()
+    }
+    for path in files {
+        let loaded: Option<Extracted> = try load_document(path)
+        let .Some(doc) = loaded else { report.errors.push("Cannot read document (invalid, inaccessible, tracked changes, or input limit): $path"); continue }
+        if doc.text.trim().is_empty() { report.errors.push("No reviewable text extracted: $path"); continue }
+        let findings = lint(doc.text)
+        if doc.auto_numbered { finding(mut findings, "LL014", "warning", 0, "Word list numbering may not be represented in extracted text; numbering and reference findings require manual verification") }
+        if !opts.baseline.is_empty() {
+            if doc.auto_numbered { report.errors.push("Current document uses Word numbering; comparison requires explicit clause labels: $path") }
+            else { for f in compare(doc.text, previous, opts.protected) { findings.push(Finding { code: f.code.clone(), severity: f.severity.clone(), paragraph: f.paragraph, message: f.message.clone() }) } }
+        }
+        report.finding_count += findings.len()
+        report.documents.push(DocumentReport { path: path.clone(), paragraphs: doc.text.lines().len(), findings })
+    }
+    report
+}
+
+pub fn exit_status(report: Report) -> u8 {
+    if !report.errors.is_empty() { 2u8 } else if report.finding_count > 0 { 1u8 } else { 0u8 }
+}
+
+pub fn render(report: Report) -> str {
+    let text = ""
+    for d in report.documents {
+        text.push("${d.path} (${d.paragraphs} paragraphs)\n")
+        for f in d.findings { text.push("  ${f.code} ${f.severity} paragraph=${f.paragraph}: ${f.message}\n") }
+    }
+    for err in report.errors { text.push("ERROR: $err\n") }
+    text.push("${report.finding_count} finding(s); ${report.errors.len()} processing error(s)\n")
+    text
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+            std.sys.Stdio.write_out(HELP) catch { std.sys.IoError { .. } => return 2u8 }
+            return 0u8
+        }
+        if args.len() == 1 && args[0] == "--version" {
+            std.sys.Stdio.write_out("BloodLegalLint 0.1.0\n") catch { std.sys.IoError { .. } => return 2u8 }
+            return 0u8
+        }
+        let opts = parse_args(args) catch { ArgumentError.Invalid => { std.sys.Stdio.eprintln(HELP); return 2u8 } }
+        let report = analyse(opts)
+        let output = if opts.json { std.json.encode(report) } else { render(report) }
+        std.sys.Stdio.write_out("$output\n") catch { std.sys.IoError { .. } => return 2u8 }
+        exit_status(report)
+    }
+}

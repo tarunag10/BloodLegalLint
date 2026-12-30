@@ -1,0 +1,7 @@
+Package {
+    name: "legallint"
+    version: "0.1.0"
+    toolchain: "0.0.26"
+    entry: "legallint.main"
+    deps: [Dep { name: "zip", source: .Blood }, Dep { name: "xml", source: .Blood }, Dep { name: "regex", source: .Blood }]
+}

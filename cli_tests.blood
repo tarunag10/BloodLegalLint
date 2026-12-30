@@ -1,0 +1,33 @@
+namespace legallint
+
+test "in-memory CLI report" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("case.txt", "1. See clause 9.\n2. [TBC]")?
+        let report = analyse(parse_args(["case.txt", "--json"])?)
+        assert report.errors.len() == 0
+        assert report.finding_count == 2
+        assert exit_status(report) == 1
+        let json = std.json.encode(report)
+        assert json.contains("LL003") && json.contains("LL011") && json.contains("blood")
+    }
+}
+test "in-memory CLI clean and blank" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("clean.txt", "1. Payment is due.")?
+        std.sys.write_text("blank.txt", "  ")?
+        assert exit_status(analyse(parse_args(["clean.txt"])?)) == 0
+        assert exit_status(analyse(parse_args(["blank.txt"])?)) == 2
+    }
+}
+test "in-memory recursive folder report" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("case/sub")?
+        std.sys.write_text("case/a.txt", "1. [TBC]")?
+        std.sys.write_text("case/sub/b.md", "1. Payment is due.")?
+        std.sys.write_text("case/sub/skip.bin", "not a legal file")?
+        let report = analyse(parse_args(["case", "--report"])?)
+        assert report.documents.len() == 2
+        assert report.finding_count == 1
+        assert report.errors.is_empty()
+    }
+}

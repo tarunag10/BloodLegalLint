@@ -1,0 +1,107 @@
+namespace legallint
+
+pub const MAX_FILE: u64 = 32 * 1024 * 1024
+pub const MAX_XML: u64 = 8 * 1024 * 1024
+
+@derive(Show, Copy)
+pub enum DocumentError { Unsupported, InvalidXml, TrackedChanges, TooLarge }
+
+pub struct Extracted {
+    text: str,
+    auto_numbered: bool,
+}
+
+/// Extract only main-story WordprocessingML paragraphs, including tables. No archive extraction to disk.
+pub fn extract_xml(raw: [u8]) -> Extracted fails { xml.Error, DocumentError, std.Malformed } {
+    if raw.len > MAX_XML { fail DocumentError.TooLarge }
+    let scanner = xml.Scanner.new()
+    scanner.try_push(raw)?
+    scanner.finish()
+    let stack: Vec<str> = []
+    let text = ""
+    let paragraph = ""
+    let in_p = false
+    let in_t = false
+    let root = false
+    let body = false
+    let seen_body = false
+    let auto_numbered = false
+    loop {
+        match scanner.next()? {
+            .Token { token } => {
+                let buf = scanner.buffer()
+                if token.kind is .Declaration { fail DocumentError.InvalidXml }
+                if token.kind is .StartTag || token.kind is .EmptyTag {
+                    let name = std.text.from_utf8_slice(token.qualified(buf))?
+                    let local = std.text.from_utf8_slice(token.local(buf))?
+                    if stack.len() == 0 {
+                        if root || local != "document" { fail DocumentError.InvalidXml }
+                        root = true
+                    }
+                    if local == "body" {
+                        if seen_body || stack.len() != 1 { fail DocumentError.InvalidXml }
+                        body = true
+                        seen_body = true
+                    }
+                    if local == "ins" || local == "del" || local == "moveFrom" || local == "moveTo" { fail DocumentError.TrackedChanges }
+                    if local == "numPr" { auto_numbered = true }
+                    if local == "p" && body {
+                        if in_p { fail DocumentError.InvalidXml }
+                        in_p = true
+                        paragraph = ""
+                    }
+                    if local == "t" && in_p { in_t = true }
+                    if (local == "tab" || local == "br" || local == "cr") && in_p { paragraph.push(" ") }
+                    if token.kind is .StartTag {
+                        if stack.len() >= 256 { fail DocumentError.TooLarge }
+                        stack.push(name)
+                    } else {
+                        if local == "t" { in_t = false }
+                        if local == "p" && in_p { text.push("\n"); in_p = false }
+                        if local == "body" { body = false }
+                    }
+                } else if token.kind is .EndTag {
+                    let name = std.text.from_utf8_slice(token.qualified(buf))?
+                    let local = std.text.from_utf8_slice(token.local(buf))?
+                    let top = stack.pop() catch { NotFound { .. } => fail DocumentError.InvalidXml }
+                    if top != name { fail DocumentError.InvalidXml }
+                    if local == "t" { in_t = false }
+                    if local == "p" && in_p {
+                        text.push(paragraph.replace("\n", " ").replace("\r", " "))
+                        text.push("\n")
+                        in_p = false
+                    }
+                    if local == "body" { body = false }
+                } else if token.kind is .Text && in_t {
+                    paragraph.push(xml.decode(token.content(buf)))
+                }
+            },
+            .NeedMore => fail DocumentError.InvalidXml,
+            .Eof => break,
+        }
+    }
+    if !root || !seen_body || !stack.is_empty() || in_p || body { fail DocumentError.InvalidXml }
+    Extracted { text, auto_numbered }
+}
+
+pub fn extract_docx(raw: [u8]) -> Extracted fails { zip.Error, xml.Error, DocumentError, std.Malformed } {
+    let opts = zip.Options { max_entries: 4096, max_archive_bytes: MAX_FILE, max_entry_bytes: MAX_XML, max_inflated_bytes: 64 * 1024 * 1024, max_inflate_bytes: MAX_XML }
+    let archive = zip.Archive.from_bytes_with(raw, opts)?
+    let content = archive.bytes("word/document.xml", opts)?
+    let result = extract_xml(content.view_of())?
+    // A numbering part can also be referenced indirectly by paragraph styles.
+    if archive.find("word/numbering.xml").is_some() { result.auto_numbered = true }
+    result
+}
+
+pub fn supported(path: str) -> bool {
+    let p = std.text.ascii_lower_str(path)
+    p.ends_with(".docx") || p.ends_with(".txt") || p.ends_with(".md")
+}
+
+pub fn load_document(path: str) -> Extracted needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, zip.Error, xml.Error, DocumentError } {
+    if !supported(path) { fail DocumentError.Unsupported }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, MAX_FILE)?
+    if std.text.ascii_lower_str(path).ends_with(".docx") { return extract_docx(bytes.view_of())? }
+    Extracted { text: bytes.to_str()?, auto_numbered: false }
+}

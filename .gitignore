@@ -1,0 +1,13 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/legallint
+/build/
+/legallint.exe
+*.docx
+findings.json

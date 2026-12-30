@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BloodLegalLint report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "engine", "documents", "finding_count", "errors"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "engine": {"const": "blood"},
+    "finding_count": {"type": "integer", "minimum": 0},
+    "errors": {"type": "array", "items": {"type": "string"}},
+    "documents": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["path", "paragraphs", "findings"],
+      "properties": {
+        "path": {"type": "string"},
+        "paragraphs": {"type": "integer", "minimum": 0},
+        "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["code", "severity", "paragraph", "message"],
+          "properties": {
+            "code": {"pattern": "^LL[0-9]{3}$", "type": "string"},
+            "severity": {"enum": ["error", "warning"]},
+            "paragraph": {"type": "integer", "minimum": 0},
+            "message": {"type": "string"}
+          }
+        }}
+      }
+    }}
+  }
+}

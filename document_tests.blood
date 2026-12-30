@@ -1,0 +1,28 @@
+namespace legallint
+
+priv const SAMPLE: str = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>1. Hello &amp; </w:t></w:r><w:r><w:t>world</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>2. [TBC]</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"
+
+test "DOCX body extraction joins runs and tables" {
+    let doc = extract_xml(SAMPLE)?
+    assert doc.text == "1. Hello & world\n2. [TBC]\n"
+    assert !doc.auto_numbered
+}
+test "deflated DOCX extraction" {
+    let archive = zip.Archive.new()
+    archive.put("word/document.xml", SAMPLE, .Deflated)?
+    let encoded = archive.to_bytes()
+    let doc = extract_docx(encoded.view_of())?
+    assert doc.text.contains("[TBC]")
+}
+test "reject malformed ZIP" { let r: Option<Extracted> = try extract_docx(b"not a zip"); assert r.is_none() }
+test "reject mismatched XML tags" { let r: Option<Extracted> = try extract_xml(b"<document><body></document>"); assert r.is_none() }
+test "reject declarations" { let r: Option<Extracted> = try extract_xml(b"<!DOCTYPE document><document><body/></document>"); assert r.is_none() }
+test "reject tracked changes" { let r: Option<Extracted> = try extract_xml(b"<document><body><p><ins/></p></body></document>"); assert r.is_none() }
+test "auto numbering detected" { assert extract_xml(b"<document><body><p><pPr><numPr/></pPr><t>A</t></p></body></document>")?.auto_numbered }
+test "reject missing body" { let r: Option<Extracted> = try extract_xml(b"<document/>"); assert r.is_none() }
+test "argument parse report" { let opts = parse_args(["test.docx", "--report", "--compare", "old.docx", "--protect", "1.2"])?; assert opts.json && opts.baseline == "old.docx" && opts.protected[0] == "1.2" }
+test "argument parse missing baseline" { let r = try parse_args(["a.docx", "--protect", "1"]); assert r.is_err() }
+test "argument parse unknown flags" { let r = try parse_args(["a.docx", "--unknown"]); assert r.is_err() }
+test "report processing error exit" { assert exit_status(Report { schema_version: "1", engine: "blood", documents: [], finding_count: 1, errors: ["error"] }) == 2 }
+test "report lint exit" { assert exit_status(Report { schema_version: "1", engine: "blood", documents: [], finding_count: 1, errors: [] }) == 1 }
+test "report clean exit" { assert exit_status(Report { schema_version: "1", engine: "blood", documents: [], finding_count: 0, errors: [] }) == 0 }

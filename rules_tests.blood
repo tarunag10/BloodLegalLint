@@ -1,0 +1,45 @@
+namespace legallint
+
+priv fn has(fs: Vec<Finding>, code: str) -> bool {
+    for f in fs { if f.code == code { return true } }
+    false
+}
+
+test "clean explicit agreement" {
+    let result = lint("1. The supplier shall deliver goods.\n2. Payment is due under clause 1.\n")
+    assert result.len() == 0
+}
+
+test "missing clause" { assert has(lint("1. See clause 9."), "LL003") }
+test "missing schedule" { assert has(lint("1. See Schedule 2."), "LL004") }
+test "missing annex" { assert has(lint("1. See Annex B."), "LL010") }
+test "existing schedule and annex" {
+    let f = lint("1. See Schedule 2 and Annex B.\nSchedule 2 - Services\nAnnex B - Drawings")
+    assert !has(f, "LL004") && !has(f, "LL010")
+}
+test "duplicate clauses" { assert has(lint("1. Text\n1. Other text"), "LL005") }
+test "clause gap" { assert has(lint("1. Text\n3. Other text"), "LL005") }
+test "nested clauses" { assert !has(lint("1. Text\n1.1 Detail\n1.2 Detail\n2. Other"), "LL005") }
+test "schedule numbering separate" { assert !has(lint("1. Text\nSchedule 1 - Terms\n1. Other"), "LL005") }
+test "unused definition" { assert has(lint("\"Effective Date\" means today.\n1. Other words."), "LL002") }
+test "used definition" { assert !has(lint("“Effective Date” means today.\n1. On Effective Date the parties sign."), "LL002") }
+test "undefined phrase" { assert has(lint("1. On Effective Date payment is due.\n2. On Effective Date delivery occurs."), "LL001") }
+test "placeholder" { assert has(lint("1. Pay [insert amount]."), "LL011") }
+test "placeholder regex" { assert has(lint("1. [to be confirmed]"), "LL011") }
+test "party conflict" { assert has(lint("Buyer: Acme Ltd\nBuyer: Beta Ltd"), "LL006") }
+test "date conflict" { assert has(lint("Effective date: 2026-01-01\nEffective date: 2026-02-01"), "LL007") }
+test "different date fields legitimate" { assert !has(lint("Effective date: 2026-01-01\nExpiry date: 2026-02-01"), "LL007") }
+test "numeric conflict" { assert has(lint("Notice period: 30 days\nNotice period: 60 days"), "LL008") }
+test "money conflict" { assert has(lint("Fee: £100.00\nFee: GBP 200"), "LL009") }
+test "equivalent money" { assert !has(lint("Fee: £1,000.00\nFee: GBP 1000"), "LL009") }
+test "protected unchanged" { assert !has(compare("1. Text\n2. Pay", "1. Text", ["1"]), "LL013") }
+test "protected changed" { assert has(compare("1. Changed", "1. Text", ["1"]), "LL013") }
+test "protected removed" { assert has(compare("2. Other", "1. Text", ["1"]), "LL013") }
+test "protected absent baseline" { assert has(compare("1. Text", "1. Text", ["99"]), "LL013") }
+test "renumbered text" { assert has(compare("2. Text", "1. Text", []), "LL012") }
+test "no numeric overflow" { assert clause_id("18446744073709551616. Text") == "" }
+test "Unicode survives normalisation" { assert normalise("“ café ”\r\n") == "\" café \"\n" }
+test "empty input lint" { assert lint("").is_empty() }
+test "sentence reference is not a schedule heading" { assert has(lint("Schedule 9 is referenced below.\n1. Text"), "LL004") }
+test "missing protected clause cannot be hidden by duplicate" { assert has(compare("1. Text\n1. Changed", "1. Text", ["1"]), "LL013") }
+test "malformed identifiers do not become valid" { assert clause_id("1.. Text") == "" }

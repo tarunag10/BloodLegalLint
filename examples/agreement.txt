@@ -1,0 +1,15 @@
+SYNTHETIC SUPPLY AGREEMENT
+"Effective Date" means 1 January 2027.
+"Unused Term" means an unused example.
+Buyer: Example Buyer Ltd
+Buyer: Different Buyer Ltd
+Effective date: 2027-01-01
+Effective date: 2027-02-01
+Fee: GBP 1000
+Fee: £1,200.00
+Notice period: 30 days
+Notice period: 60 days
+1. The supplier shall deliver on Effective Date.
+3. Payment is due under clause 9 and Schedule 2.
+3. See Annex B for drawings.
+4. Complete the signature field [insert name].

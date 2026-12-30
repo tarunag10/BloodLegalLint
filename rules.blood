@@ -1,0 +1,279 @@
+namespace legallint
+
+// Normalise curly definition quotes and common non-breaking spaces, without changing line numbers.
+pub fn normalise(s: str) -> str {
+    s.replace("“", "\"").replace("”", "\"").replace(" ", " ").replace("\r", "")
+}
+
+priv fn identifier(s: str) -> bool {
+    if s.is_empty() { return false }
+    for part in s.split(".") {
+        if part.is_empty() { return false }
+        for i in 0..part.len() {
+            if !std.text.is_ascii_digit(part.byte(i)) { return false }
+        }
+        if part.len() > 1 && part.byte(0) == 48u8 { return false }
+        if (std.num.parse_u64(part) ?? 0) == 0 { return false }
+    }
+    true
+}
+
+priv fn strip_end(s: str) -> str {
+    std.text.trim_matches(s, ".,;:()[]")
+}
+
+pub fn clause_id(line: str) -> str {
+    let p = std.text.split_once(line.trim(), " ") catch { NotFound { .. } => return "" }
+    let id = if p.before.ends_with(".") { p.before[0..p.before.len() - 1].clone() } else { p.before.clone() }
+    if identifier(id) && !p.after.trim().is_empty() { id } else { "" }
+}
+
+priv fn heading(line: str, kind: str) -> str {
+    let words = std.text.split_whitespace(line.trim())
+    if words.len() < 2 || !std.text.eq_ignore_ascii_case(words[0], kind) { return "" }
+    let id = strip_end(words[1])
+    if words.len() > 2 && !words[1].ends_with(":") && words[2] != "-" && words[2] != "–" && words[2] != "—" && !title_word(words[2]) { return "" }
+    if identifier(id) || (id.len() == 1 && std.text.is_ascii_alpha(id.byte(0))) {
+        std.text.ascii_upper_str(id)
+    } else { "" }
+}
+
+pub fn clauses(lines: Vec<str>) -> Vec<Clause> {
+    let out: Vec<Clause> = []
+    let scope = ""
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        let sch = heading(line, "schedule")
+        let ann = heading(line, "annex")
+        if !sch.is_empty() { scope = "schedule $sch/"; continue }
+        if !ann.is_empty() { scope = "annex $ann/"; continue }
+        let id = clause_id(line)
+        if !id.is_empty() {
+            let p = std.text.split_once(line, " ") catch { NotFound { .. } => continue }
+            out.push(Clause { id: "$scope$id", body: p.after.trim(), line: i + 1 })
+        } else if out.len() > 0 && !line.is_empty() {
+            let last = out.len() - 1
+            if out[last].id.starts_with(scope) { out[last].body.push("\n$line") }
+        }
+    }
+    out
+}
+
+priv fn contains_term(text: str, term: str) -> bool {
+    if term.is_empty() { return false }
+    let at: u64 = 0
+    while at < text.len() {
+        let i = text.find_from(term, at) catch { NotFound { .. } => return false }
+        let end = i + term.len()
+        let left = i == 0 || !std.text.is_ascii_alnum(text.byte(i - 1))
+        let right = end == text.len() || !std.text.is_ascii_alnum(text.byte(end))
+        if left && right { return true }
+        at = end
+    }
+    false
+}
+
+pub fn definitions(lines: Vec<str>) -> Vec<Definition> {
+    let defs: Vec<Definition> = []
+    for i in 0..lines.len() {
+        let pieces = lines[i].split("\"")
+        let j: u64 = 1
+        while j + 1 < pieces.len() {
+            let term = pieces[j].trim()
+            let after = std.text.ascii_lower_str(pieces[j + 1].trim())
+            let before = pieces[j - 1].trim()
+            if !term.is_empty() && term.len() <= 100 && (after.starts_with("means ") || after.starts_with("includes ") || after.starts_with("shall mean ") || before.ends_with("(")) {
+                defs.push(Definition { term, line: i + 1 })
+            }
+            j += 2
+        }
+    }
+    defs
+}
+
+priv fn defined(defs: Vec<Definition>, term: str) -> bool {
+    for d in defs { if d.term == term { return true } }
+    false
+}
+
+priv fn title_word(word: str) -> bool {
+    if word.len() < 2 || !std.text.is_ascii_upper(word.byte(0)) { return false }
+    for i in 1..word.len() { if !std.text.is_ascii_alpha(word.byte(i)) { return false } }
+    true
+}
+
+priv fn title_candidates(line: str) -> Vec<str> {
+    let words = std.text.split_whitespace(line)
+    let out: Vec<str> = []
+    let run = ""
+    let count: u64 = 0
+    for w in words {
+        let s = strip_end(w)
+        if title_word(s) && !s.contains("\"") && s != "The" && s != "On" && s != "In" && s != "Under" && s != "This" && s != "See" && s != "Each" {
+            if count > 0 { run.push(" ") }
+            run.push(s)
+            count += 1
+        } else {
+            if count >= 2 { out.push(run.clone()) }
+            run = ""
+            count = 0
+        }
+    }
+    if count >= 2 { out.push(run) }
+    out
+}
+
+priv fn lookup_clause(cs: Vec<Clause>, id: str) -> bool {
+    for c in cs { if c.id == id { return true } }
+    false
+}
+
+priv fn reference_rules(lines: Vec<str>, cs: Vec<Clause>, mut out: Vec<Finding>) {
+    let sch: Vec<str> = []
+    let ann: Vec<str> = []
+    for line in lines {
+        let s = heading(line, "schedule")
+        let a = heading(line, "annex")
+        if !s.is_empty() { sch.push(s) }
+        if !a.is_empty() { ann.push(a) }
+    }
+    for i in 0..lines.len() {
+        let words = std.text.split_whitespace(lines[i])
+        if words.len() < 2 { continue }
+        for j in 0..words.len() - 1 {
+            let kind = std.text.ascii_lower_str(strip_end(words[j]))
+            let id = strip_end(words[j + 1])
+            if kind == "clause" && identifier(id) && !lookup_clause(cs, id) {
+                finding(mut out, "LL003", "error", i + 1, "Clause $id is not a body clause in this document")
+            }
+            if (kind == "schedule" || kind == "annex") && (identifier(id) || (id.len() == 1 && std.text.is_ascii_alpha(id.byte(0)))) {
+                let k = std.text.ascii_upper_str(id)
+                if kind == "schedule" && !sch.contains(k) { finding(mut out, "LL004", "error", i + 1, "Schedule $id has no detected heading") }
+                if kind == "annex" && !ann.contains(k) { finding(mut out, "LL010", "error", i + 1, "Annex $id has no detected heading") }
+            }
+        }
+    }
+}
+
+priv fn numbering_rules(cs: Vec<Clause>, mut out: Vec<Finding>) {
+    let seen = std.Set.new<str>()
+    let last = Map.new<str, u64>()
+    for c in cs {
+        if seen.contains(c.id) { finding(mut out, "LL005", "error", c.line, "Duplicate clause number ${c.id}") }
+        let _ = seen.insert(c.id.clone())
+        let p = std.text.rsplit_once(c.id, ".") catch { NotFound { .. } => std.text.Pair { before: "", after: c.id.clone() } }
+        let q = std.text.rsplit_once(p.after, "/") catch { NotFound { .. } => std.text.Pair { before: "", after: p.after.clone() } }
+        let group = "${p.before}/${q.before}"
+        let n = std.num.parse_u64(q.after) ?? 0
+        if n == 0 { continue }
+        if last.lookup(group) is .Some(previous) {
+            if n > previous && n - previous > 1 { finding(mut out, "LL005", "warning", c.line, "Gap in clause numbering before ${c.id}") }
+            if n < previous { finding(mut out, "LL005", "warning", c.line, "Out-of-order clause number ${c.id}") }
+        }
+        last.insert(group, n)
+    }
+}
+
+priv fn field_code(label: str, value: str) -> str {
+    if label.contains("date") { return "LL007" }
+    if label == "buyer" || label == "seller" || label == "supplier" || label == "customer" || label == "landlord" || label == "tenant" || label.starts_with("party ") { return "LL006" }
+    if value.contains("£") || value.contains("$") || value.contains("€") || value.starts_with("GBP ") || value.starts_with("USD ") || value.starts_with("EUR ") { return "LL009" }
+    if !value.is_empty() && std.text.is_ascii_digit(value.byte(0)) { return "LL008" }
+    ""
+}
+
+priv fn canonical_value(value: str, code: str) -> str {
+    if code == "LL009" {
+        let v = value.replace(",", "").replace("GBP ", "£").replace("USD ", "$").replace("EUR ", "€")
+        if v.ends_with(".00") { return v[0..v.len() - 3].clone() }
+        return v
+    }
+    if code == "LL006" { return std.text.ascii_lower_str(value) }
+    value.clone()
+}
+
+priv fn fields_rules(lines: Vec<str>, mut out: Vec<Finding>) {
+    let seen = Map.new<str, Field>()
+    for i in 0..lines.len() {
+        let pair = std.text.split_once(lines[i], ":") catch { NotFound { .. } => continue }
+        let label = std.text.ascii_lower_str(pair.before.trim())
+        let value = pair.after.trim()
+        if label.len() > 48 || value.is_empty() || value.len() > 200 { continue }
+        let code = field_code(label, value)
+        if code.is_empty() { continue }
+        let key = "$code:$label"
+        let v = canonical_value(value, code)
+        if seen.get_view(key) is .Some(first) {
+            if first.value != v { finding(mut out, code, "warning", i + 1, "Conflicting labelled value for '$label' (previous paragraph ${first.line})") }
+        } else { seen.insert(key, Field { label, value: v, line: i + 1 }) }
+    }
+}
+
+pub fn lint(text: str) -> Vec<Finding> {
+    let lines = normalise(text).lines()
+    let out: Vec<Finding> = []
+    let cs = clauses(lines)
+    let defs = definitions(lines)
+    for d in defs {
+        let used = for i in 0..lines.len() {
+            if i + 1 != d.line && contains_term(lines[i], d.term) { break true }
+        } else { false }
+        if !used { finding(mut out, "LL002", "warning", d.line, "Definition '${d.term}' has no detected use outside its defining paragraph") }
+    }
+    let candidates = std.Set.new<str>()
+    let counts = Map.new<str, u64>()
+    for line in lines {
+        let here = std.Set.new<str>()
+        for candidate in title_candidates(line) {
+            if here.insert(candidate.clone()) { counts.insert(candidate.clone(), (counts.lookup(candidate) ?? 0) + 1) }
+        }
+    }
+    let placeholder = regex.Matcher.compile(r"(?i)\[(insert|tbc|tbd|to be confirmed|to be agreed)[^\]]*\]|\{\{[^}]*\}\}|\b(TODO|TBD|TBC|XXX)\b", regex.CompileOptions {}) catch { regex.Refused { .. } => { finding(mut out, "LL000", "error", 0, "Internal placeholder regex could not compile"); return out } }
+    for i in 0..lines.len() {
+        let line = lines[i]
+        let low = std.text.ascii_lower_str(line)
+        if regex.is_match(placeholder, line) || low.contains("[insert") || low.contains("[tbc]") || low.contains("[tbd]") || low.contains("[●]") || low.contains("[•]") || low.contains("[___]") || low.contains("{{") || contains_term(line, "TODO") || contains_term(line, "TBD") || contains_term(line, "TBC") || contains_term(line, "XXX") {
+            finding(mut out, "LL011", "error", i + 1, "Unresolved placeholder marker")
+        }
+        for candidate in title_candidates(line) {
+            if defined(defs, candidate) || candidates.contains(candidate) { continue }
+            let occurrences = counts.lookup(candidate) ?? 0
+            if occurrences >= 2 {
+                finding(mut out, "LL001", "warning", i + 1, "Repeated capitalised phrase '$candidate' has no detected definition")
+                let _ = candidates.insert(candidate.clone())
+            }
+        }
+    }
+    reference_rules(lines, cs, mut out)
+    numbering_rules(cs, mut out)
+    fields_rules(lines, mut out)
+    out
+}
+
+pub fn compare(current: str, previous: str, protected: Vec<str>) -> Vec<Finding> {
+    let old = clauses(normalise(previous).lines())
+    let new = clauses(normalise(current).lines())
+    let out: Vec<Finding> = []
+    for a in old {
+        let same_id = false
+        let id_count: u64 = 0
+        let same_body = false
+        let line = a.line
+        for b in new {
+            if a.id == b.id { same_id = true; id_count += 1; line = b.line }
+            if a.body == b.body && a.id == b.id { same_body = true }
+            if a.body == b.body && a.id != b.id && !lookup_clause(new, a.id) {
+                finding(mut out, "LL012", "warning", b.line, "Clause ${a.id} appears renumbered as ${b.id}")
+            }
+        }
+        if !same_id { finding(mut out, "LL012", "warning", 0, "Previous clause ${a.id} is missing at its original number") }
+        if protected.contains(a.id) && (!same_body || id_count != 1) { finding(mut out, "LL013", "error", if same_id { line } else { 0 }, "Protected clause ${a.id} changed or is missing") }
+    }
+    for id in protected {
+        if !lookup_clause(old, id) { finding(mut out, "LL013", "error", 0, "Protected clause $id was not found in the baseline") }
+    }
+    for b in new {
+        if !lookup_clause(old, b.id) { finding(mut out, "LL012", "warning", b.line, "New clause number ${b.id} was not present in the baseline") }
+    }
+    out
+}
