@@ -101,6 +101,10 @@ sh benchmarks/run.sh ./legallint
 
 The benchmark reports measured time and does not claim a speedup compared with other tools. See [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [contributing](CONTRIBUTING.md) and [security](SECURITY.md).
 
+## BloodWorks
+
+Part of the [BloodWorks](https://github.com/tarunag10/BloodWorks) Blood fleet (hub README, catalog and the generated per-repo verification ledger: [docs/FLEET_VERIFICATION.md](https://github.com/tarunag10/BloodWorks/blob/main/docs/FLEET_VERIFICATION.md)).
+
 ## License
 
 MIT. Blood and its first-party packages have their own MIT license and notices. No upstream source is copied into this repository.
