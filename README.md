@@ -140,3 +140,7 @@ Part of the [BloodWorks](https://github.com/tarunag10/BloodWorks) Blood fleet â€
 - [BloodVector](https://github.com/tarunag10/BloodVector)
 
 </details>
+
+## License
+
+MIT. Blood and its first-party packages have their own MIT license and notices. No upstream source is copied into this repository.
