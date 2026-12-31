@@ -1,7 +1,7 @@
 #!/bin/sh
 # Download the exact upstream release into a new user-owned directory; verify its published checksum.
 set -eu
-ver=0.0.26
+ver=0.0.28
 case "$(uname -sm)" in
   'Darwin arm64') host=macos-arm64;;
   'Linux x86_64') host=linux-x86_64;;

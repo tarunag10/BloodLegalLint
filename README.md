@@ -8,13 +8,13 @@ BloodLegalLint detects observable drafting inconsistencies locally, before an ag
 
 ## Quick start
 
-Install the pinned Blood **0.0.26** toolchain and Clang 16+ (macOS Apple Silicon or Linux x86-64/arm64):
+Install the pinned Blood **0.0.28** toolchain and Clang 16+ (macOS Apple Silicon or Linux x86-64/arm64):
 
 ```sh
 git clone https://github.com/tarunag10/BloodLegalLint.git
 cd BloodLegalLint
 sh scripts/install-blood.sh
-export PATH="$HOME/.local/blood-0.0.26:$PATH"
+export PATH="$HOME/.local/blood-0.0.28:$PATH"
 blood pkg fetch
 blood check
 blood test
@@ -22,7 +22,7 @@ blood build -o legallint
 ./legallint examples/agreement.txt
 ```
 
-If Blood is already installed at exactly 0.0.26, skip `install-blood.sh`. The package lock pins the upstream ZIP, XML and regex libraries. Compilation does not require a separate document-processing service. The initial dependency fetch needs internet access; subsequent review is offline.
+If Blood is already installed at exactly 0.0.28, skip `install-blood.sh`. The package lock pins the upstream ZIP, XML and regex libraries. Compilation does not require a separate document-processing service. The initial dependency fetch needs internet access; subsequent review is offline.
 
 ## Usage
 

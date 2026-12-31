@@ -1,6 +1,6 @@
 # Initial verification record
 
-Tested with Blood 0.0.26 (`9278c48e`, store vintage `33f2e756`) and Clang 19.1.7 on Linux x86-64. The compiler archive matched the published SHA-256 checksum. The package lock records the three first-party package content hashes and the exact upstream commit.
+Tested with Blood 0.0.28 (`9278c48e`, store vintage `33f2e756`) and Clang 19.1.7 on Linux x86-64. The compiler archive matched the published SHA-256 checksum. The package lock records the three first-party package content hashes and the exact upstream commit.
 
 | Gate | Observed result |
 |---|---|

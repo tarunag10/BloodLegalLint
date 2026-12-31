@@ -15,7 +15,7 @@ jobs:
       - name: Install pinned Blood with checksum verification
         run: |
           sh scripts/install-blood.sh
-          echo "$HOME/.local/blood-0.0.26" >> "$GITHUB_PATH"
+          echo "$HOME/.local/blood-0.0.28" >> "$GITHUB_PATH"
       - run: blood pkg fetch
       - run: blood --frozen check
       - run: blood --frozen lint
