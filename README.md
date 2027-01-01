@@ -2,7 +2,7 @@
 
 **An ESLint-style static analyser for legal documents, written in [Blood](https://github.com/anomalyco/blood).**
 
-BloodLegalLint detects observable drafting inconsistencies locally, before an agreement reaches an AI model or a human reviewer. It is an independent CodeCounsel project, not an official Blood project. No LLM, subscription, telemetry, server, or document upload is needed.
+BloodLegalLint detects observable drafting inconsistencies locally, before an agreement reaches an AI model or a human reviewer. It is an independent the project project, not an official Blood project. No LLM, subscription, telemetry, server, or document upload is needed.
 
 > **Experimental 0.1.0.** Blood itself is pre-alpha. The rules are deterministic but intentionally limited; findings are review leads, not conclusions about enforceability or legal sufficiency. Do not use a clean report as assurance that a contract is correct.
 
@@ -33,7 +33,7 @@ legallint agreement.docx
 legallint agreement.docx --compare previous.docx --protect 4 --protect 7.2
 # Recursive folder report (JSON on stdout)
 legallint transaction-folder/ --report > findings.json
-# JSON for ClausePilot or CI
+# JSON for ClientApp or CI
 legallint agreement.docx --json
 ```
 
@@ -74,7 +74,7 @@ Deterministic lint rules + optional baseline comparison
       |
 Human-readable findings or versioned JSON report
       |
-ClausePilot / legal engineer / CI review
+ClientApp / legal engineer / CI review
 ```
 
 - `document.blood`: native ZIP/XML extraction, bounds and input refusal.
@@ -82,7 +82,7 @@ ClausePilot / legal engineer / CI review
 - `model.blood`: findings and report contract.
 - `main.blood`: CLI, traversal and orchestration.
 - `*_tests.blood`: native Blood unit and integration coverage, including in-memory filesystem and DOCX archives.
-- `schemas/`: report interoperability for ClausePilot and other clients.
+- `schemas/`: report interoperability for ClientApp and other clients.
 - `examples/`: synthetic contracts, no client data.
 - `scripts/`, `benchmarks/`, `.github/`: repeatable build, smoke checks, benchmark and CI.
 

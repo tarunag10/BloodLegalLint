@@ -10,7 +10,7 @@ The Word adapter handles `word/document.xml`, using XML token scanning and joine
 
 ## Pipeline and integration
 
-The pure functions `lint`, `compare`, `clauses`, `definitions`, and `extract_xml` are the reusable seams. The CLI orchestrates bounded input and renders text or the versioned JSON report. `schemas/report-v1.schema.json` is the wire contract. ClausePilot can invoke a local verified binary, inspect its exit status and parse the result, then submit only selected paragraphs to a model under its own permission and privacy policy. No integration into the existing ClausePilot repository is performed here.
+The pure functions `lint`, `compare`, `clauses`, `definitions`, and `extract_xml` are the reusable seams. The CLI orchestrates bounded input and renders text or the versioned JSON report. `schemas/report-v1.schema.json` is the wire contract. ClientApp can invoke a local verified binary, inspect its exit status and parse the result, then submit only selected paragraphs to a model under its own permission and privacy policy. No integration into the existing ClientApp repository is performed here.
 
 ## Performance approach
 

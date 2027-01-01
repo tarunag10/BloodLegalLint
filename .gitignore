@@ -11,3 +11,5 @@
 /legallint.exe
 *.docx
 findings.json
+__pycache__/
+*.pyc
